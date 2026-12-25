@@ -3,7 +3,7 @@
 const Donnees=(()=>{
 const h=location.hostname,proprio=/\.github\.io$/.test(h)?h.split('.')[0]:'test';
 const depot=proprio+'/atelier-ia-donnees',API='https://api.github.com/repos/'+depot+'/contents/';
-const COLS=['progress','days','checkups','notes'];
+const COLS=['progress','days','checkups','notes','scores'];
 const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem('atelier-'+k))??d}catch{return d}};
 const ecrire=(k,v)=>{try{localStorage.setItem('atelier-'+k,JSON.stringify(v));return true}catch{return false}};
 let U=lire('etat',{}),C=lire('contenu',{}),cle=lire('cle',''),attente=lire('attente',0),derniere=lire('synchro','');

@@ -1,7 +1,7 @@
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // content = documents rédigés par Claude (formation, diagnostic, skills, boucle), chacun avec des tableaux ; le reste = actions de l'utilisateur
-const COL=['content','progress','days','checkups','notes'],LIST=['lessons','cards','articles','findings','metrics','skills','proposals','cycles'];
+const COL=['content','progress','days','checkups','notes','scores'],LIST=['mesures','lessons','cards','articles','findings','metrics','skills','proposals','cycles'];
 const D={},S={tap:0,ready:0,flip:0,filter:'todo',open:{},diag:null,busy:0};[...COL,...LIST].forEach(c=>D[c]=[]);
 const db=Donnees,loaded={};
 const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -25,7 +25,7 @@ function save(col,id,data){
  return chain[path]=(chain[path]||Promise.resolve()).then(()=>db.doc(path).set(body)).then(()=>true,()=>{D[col]=D[col].filter(x=>x.id!==id).concat(old?[old]:[]);render();toast('Non enregistré. Vérifie ta connexion et réessaie.');return false});
 }
 const mark=(c,id,patch,kind)=>{const r=save('progress',c+'-'+id,{...P(c,id),...patch,at:new Date().toISOString()});
- if(kind&&loaded.days&&db){const d=D.days.find(x=>x.id===today())||{kinds:{}};if(!d.kinds?.[kind])save('days',today(),{kinds:{...d.kinds,[kind]:true}})}return r};
+ if(kind&&loaded.days&&db){const d=D.days.find(x=>x.id===today())||{kinds:{}};if(!d.kinds?.[kind])save('days',today(),{kinds:{...d.kinds,[kind]:true}})}releve();return r};
 
 const STEP=[1,3,7,16,35,90];
 const due=()=>D.cards.filter(c=>{const p=P('cards',c.id);return p.due?p.due<=today():!c.lesson||P('lessons',c.lesson).done}).slice(0,10);
@@ -35,7 +35,7 @@ const pending=()=>D.proposals.filter(p=>!P('proposals',p.id).choice).sort(by('id
 function tasks(){
  const k=D.days.find(d=>d.id===today())?.kinds||{},t=[],c=due(),l=lessons().find(x=>!P('lessons',x.id).done),A=articles().filter(x=>!P('articles',x.id).done),a=A.find(x=>x.kind==='news')||A[0],p=pending();
  if(c.length)t.push({n:`Réviser ${c.length} carte${c.length>1?'s':''}`,w:'Retrouver de mémoire fixe mieux que relire.',m:Math.max(1,Math.ceil(c.length/2)),h:'#apprendre',b:'Réviser'});else if(k.cards)t.push({n:'Cartes révisées',ok:1,h:'#apprendre'});
- if(k.lessons)t.push({n:'Leçon du jour terminée',ok:1,h:'#apprendre'});else if(l)t.push({n:l.title,w:l.why,m:l.minutes,h:'#apprendre',b:'Ouvrir la leçon',o:'lessons-'+l.id});
+ if(k.lessons)t.push({n:'Leçon du jour terminée',ok:1,h:'#apprendre'});else if(l)t.push({n:l.title,w:l.why,m:l.minutes,h:'#apprendre',b:'Ouvrir la leçon',o:'lessons-'+l.id,g:gain('lecons')});
  if(k.articles)t.push({n:'Lecture du jour terminée',ok:1,h:'#lire'});else if(a)t.push({n:a.title,w:a.why||a.summary,m:a.minutes,h:'#lire',b:'Voir la lecture',o:'articles-'+a.id});
  if(p.length)t.push({n:p.length>1?`Décider de ${p.length} améliorations`:p[0].title,w:p.length>1?'Rien ne change sans ton accord.':p[0].why,m:p.length,h:'#boucle',b:'Décider'});else if(k.proposals)t.push({n:'Décisions prises',ok:1,h:'#boucle'});
  return t}
@@ -44,17 +44,51 @@ const tick=on=>`<span class="tick ${on?'on':''}">${on?'<svg width="14" height="1
 const wait=(t,s)=>`<div class="list"><div class="empty"><h3>${t}</h3><p class="soft">${s}</p></div></div>`;
 const load='Chargement de tes données…';
 
+// Note sur 100. Usage réel (60) : seulement d'après une relecture des conversations. Pratique (40) : d'après les actes dans l'appli.
+// La première mesure vaut la moitié des points d'usage ; zéro reprise ou zéro demande floue vaut tout, le double de la première mesure vaut zéro.
+const demi=x=>Math.round(x*2)/2,nb=x=>String(x).replace('.',','),pt=x=>nb(x)+'\u00a0point'+(x>=2?'s':'');
+const PRATIQUE={lecons:{n:'Leçons terminées',max:15,but:10,h:'#apprendre',u:'leçon'},cartes:{n:'Cartes retenues',max:10,but:20,h:'#apprendre',u:'carte'},corrections:{n:'Corrections appliquées',max:15,but:5,h:'#claude',u:'correction'}};
+const faits={lecons:()=>D.lessons.filter(x=>P('lessons',x.id).done).length,cartes:()=>D.cards.filter(x=>P('cards',x.id).box>=1).length,corrections:()=>D.findings.filter(x=>P('findings',x.id).done).length};
+const gain=k=>faits[k]()<PRATIQUE[k].but?PRATIQUE[k].max/PRATIQUE[k].but:0;
+function score(){const M=[...D.mesures].filter(m=>m.messages>0).sort(by('date')),b=M[0],m=M.at(-1);if(!b)return null;
+ const us=(k,n,h)=>{const t=m[k]/m.messages,t0=b[k]/b.messages;return{k,n,max:30,p:t0?demi(30*Math.max(0,1-t/(2*t0))):t?0:30,v:m[k]+' sur '+m.messages+' messages',h}};
+ const u=[us('reprises','Peu de reprises','Donne un contrôle de fin et la liste des éléments attendus.'),us('floues','Demandes claires','Remplace les mots flous par ce que tu veux voir.')];
+ const q=Object.entries(PRATIQUE).map(([k,x])=>{const f=faits[k]();return{k,n:x.n,max:x.max,p:demi(Math.min(f/x.but,1)*x.max),v:Math.min(f,x.but)+' sur '+x.but,g:gain(k),lien:x.h,u:x.u}});
+ const S1=l=>l.reduce((s,x)=>s+x.p,0);return{b,m,mesures:M.length,u,q,usage:S1(u),pratique:S1(q),total:S1(u)+S1(q)}}
+// Relevé : une ligne par jour où la note change.
+function releve(){const e=db.etat();if(!S.ready||!e.relie||!e.derniere)return;const s=score();if(!s)return;const d=[...D.scores].sort(by('id')).at(-1);
+ if(!d||d.total!==s.total)save('scores',today(),{total:s.total,usage:s.usage,pratique:s.pratique})}
+function courbe(){const L=[...D.scores].sort(by('id'));if(L.length<2)return'<p class="soft">La courbe se dessinera dès que ta note bougera un autre jour.</p>';
+ const T=x=>new Date(x+'T12:00').getTime(),a=T(L[0].id),z=Math.max(T(today()),T(L.at(-1).id)),W=600,H=170,X=x=>8+(T(x)-a)/(z-a||1)*(W-76),Y=v=>H-6-v/100*(H-22);
+ let d=`M${X(L[0].id)} ${Y(L[0].total)}`;L.slice(1).forEach(x=>d+=`H${X(x.id)}V${Y(x.total)}`);const fin=8+W-76;d+=`H${fin}`;const f=L.at(-1);
+ return`<svg class="courbe" viewBox="0 0 ${W} ${H}" role="img" aria-label="Note passée de ${nb(L[0].total)} à ${nb(f.total)}">${[0,50,100].map(v=>`<path d="M8 ${Y(v)}H${W-68}" class="gr"/><text x="${W-54}" y="${Y(v)+9}">${v}</text>`).join('')}<path d="${d}" class="li"/><circle cx="${fin}" cy="${Y(f.total)}" r="7"/></svg>
+ <details class="nu"><summary>Voir les valeurs</summary><ul>${[...L].reverse().slice(0,30).map(x=>`<li>${day(x.id)} : <b>${nb(x.total)}</b> (usage ${nb(x.usage)}, pratique ${nb(x.pratique)})</li>`).join('')}</ul></details>`}
+const ligne=x=>`<div class="part"><h3>${x.n}</h3><b>${nb(x.p)}<span class="soft"> / ${x.max}</span></b><i class="jauge"><i style="width:${x.p/x.max*100}%"></i></i><p class="small soft">${esc(x.v)}${x.h?'. '+x.h:x.g?`. +${pt(x.g)} par ${x.u}.`:'. Maximum atteint.'}</p></div>`;
 function vToday(){
- const t=tasks(),n=t.find(x=>!x.ok),rest=t.filter(x=>x!==n),m=t.reduce((s,x)=>s+(x.ok?0:+x.m||0),0);
+ const t=tasks(),n=t.find(x=>!x.ok),rest=t.filter(x=>x!==n),m=t.reduce((s,x)=>s+(x.ok?0:+x.m||0),0),s=S.ready&&score();
  const mon=new Date();mon.setDate(mon.getDate()-(mon.getDay()+6)%7);
- const W=[...'LMMJVSD'].map((l,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);const k=key(d);return{l,k,on:D.days.some(x=>x.id===k)}}),act=W.filter(x=>x.on).length;
- let h=`<h1>${!S.ready?'Ta séance du jour':n?`Ta séance du jour${m?`, ${m} min`:''}`:t.length?'C’est fait pour aujourd’hui':'Ta séance du jour'}</h1>`;
- if(!S.ready)h+=`<p class="soft">${load}</p>`;
- else if(n)h+=`<div class="hero"><div><p>À faire maintenant${n.m?' · '+min(n.m):''}</p><h2>${esc(n.n)}</h2><p>${esc(n.w)}</p></div><a class="btn" href="${n.h}" data-open="${esc(n.o||'')}">${n.b}</a></div>`;
- else if(!t.length)h+=wait('Les premiers contenus arrivent','Leçons, lectures, diagnostic et skills s’afficheront ici dès qu’ils sont prêts. En attendant, le docteur de prompt fonctionne déjà.')+`<p style="margin-top:14px"><a class="btn main" href="#claude">Examiner un prompt</a></p>`;
- else h+=`<p>Reviens demain, ou continue à ton rythme dans les autres onglets.</p>`;
- if(S.ready&&rest.length)h+=`<h2>${n?'Ensuite':'Aujourd’hui'}</h2><div class="list">${rest.map(x=>`<a class="task ${x.ok?'done':''}" href="${x.h}" data-open="${esc(x.o||'')}">${tick(x.ok)}<h3>${esc(x.n)}</h3><span class="soft small">${min(x.m)}</span></a>`).join('')}</div>`;
- if(S.ready)h+=`<h2>Ta semaine</h2><p>${act>=3?`${act} jours actifs : objectif de 3 atteint.`:`${act} jour${act>1?'s':''} actif${act>1?'s':''} sur un objectif de 3. Un jour manqué ne fait rien perdre.`}</p><div class="week">${W.map(x=>`<span class="${x.on?'on':''} ${x.k===today()?'now':''}"><i></i>${x.l}</span>`).join('')}</div>`;
+ const W=[...'LMMJVSD'].map((l,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);const k=key(d);return{l,k,on:D.days.some(x=>x.id===k&&Object.values(x.kinds||{}).some(Boolean))}}),act=W.filter(x=>x.on).length;
+ let h='<h1 class="vh">Tableau de bord</h1>';
+ if(!S.ready){$('v-aujourdhui').innerHTML=h+`<p class="soft" style="margin-top:22px">${load}</p>`;return}
+ h+='<div class="tete">';
+ if(s){const c=Math.round(s.total),u=Math.round(s.usage),dep=30,dl=s.total-dep;
+  h+=`<section class="note100" aria-labelledby="n100"><div><h2 id="n100">Ta note</h2><p class="gros">${nb(s.total)}<span> sur 100</span></p></div><div class="cases" aria-hidden="true">${Array.from({length:100},(_,i)=>`<i class="${i<Math.min(u,c)?'u':i<c?'p':''}"></i>`).join('')}</div>
+  <p class="bas">${dl?`<strong>${dl>0?'+':'−'}${pt(Math.abs(dl))}</strong> depuis le départ, à ${dep}.`:`C’est ton point de départ, mesuré le ${day(s.b.date).replace(/ \d+$/,'')}.`}${s.mesures<2?dl?' Tout vient de la pratique : ton usage réel n’a pas encore été remesuré.':'':''}</p>
+  <p class="cle small"><span><i class="u"></i>Usage réel ${nb(s.usage)} / 60</span><span><i class="p"></i>Pratique ${nb(s.pratique)} / 40</span></p></section>`}
+ h+='<div class="faire">';
+ if(n)h+=`<section class="hero"><div><p class="soft">À faire maintenant${n.m?' · '+min(n.m):''}</p><h2>${esc(n.n)}</h2><p>${esc(n.w)}</p></div><div class="row" style="align-items:center"><a class="btn main" href="${n.h}" data-open="${esc(n.o||'')}">${n.b}</a>${n.g?`<strong class="plus">+${pt(n.g)}</strong>`:''}</div></section>`;
+ else if(!t.length)h+=wait('Les premiers contenus arrivent','Leçons, lectures, diagnostic et skills s’afficheront ici dès qu’ils sont prêts.');
+ else h+=`<section class="hero"><div><h2>C’est fait pour aujourd’hui</h2><p>Reviens demain, ou continue à ton rythme dans les autres onglets.</p></div></section>`;
+ if(rest.length)h+=`<div class="list">${rest.map(x=>`<a class="task ${x.ok?'done':''}" href="${x.h}" data-open="${esc(x.o||'')}">${tick(x.ok)}<h3>${esc(x.n)}</h3><span class="soft small">${min(x.m)}</span></a>`).join('')}</div>`;
+ h+='</div></div>';
+ h+=`<section class="panel sem"><div><h2>Ta semaine</h2><p>${act>=3?`${act} jours actifs : objectif de 3 atteint.`:`${act} jour${act>1?'s':''} actif${act>1?'s':''} sur un objectif de 3.`}</p></div><div class="week">${W.map(x=>`<span class="${x.on?'on':''} ${x.k===today()?'now':''}"><i></i>${x.l}</span>`).join('')}</div></section>`;
+ if(s){const f=[...D.findings].sort((a,b)=>(a.priority??9)-(b.priority??9)).find(x=>!P('findings',x.id).done),l=lessons().find(x=>!P('lessons',x.id).done),G=[];
+  if(f&&gain('corrections'))G.push([f.title,gain('corrections'),'#claude','findings-'+f.id,'Correction à appliquer dans tes demandes']);if(l&&gain('lecons'))G.push([l.title,gain('lecons'),'#apprendre','lessons-'+l.id,'Leçon']);if(gain('cartes'))G.push(['Retrouver une carte deux fois, à des jours différents',gain('cartes'),'#apprendre','','Révision']);
+  if(G.length)h+=`<h2>Pour faire monter ta note</h2><div class="list">${G.map(g=>`<a class="task gain" href="${g[2]}" data-open="${esc(g[3])}"><strong class="plus">+${nb(g[1])}</strong><span><span class="meta">${g[4]}</span><h3>${esc(g[0])}</h3></span></a>`).join('')}</div>`;
+  h+=`<h2>De quoi elle est faite</h2><div class="two"><section class="panel"><h3 class="grp">Usage réel <span class="soft">${nb(s.usage)} / 60</span></h3>${s.u.map(ligne).join('')}<p class="small soft">Mesuré le ${day(s.m.date)} sur ${s.m.sessions||'?'} sessions, classées à la main.${s.m.prochaine?' Prochaine mesure conseillée : '+day(s.m.prochaine)+'.':''}</p><button data-k="mes" data-do="copy" data-t="Refais la mesure de mon usage de Claude, avec les mêmes critères que le 25 décembre, et mets à jour ma note sur 100.">Copier la demande de mesure</button></section>
+  <section class="panel"><h3 class="grp">Pratique <span class="soft">${nb(s.pratique)} / 40</span></h3>${s.q.map(ligne).join('')}</section></div>
+  <h2>Son évolution</h2><div class="panel">${courbe()}</div>
+  <div class="list" style="margin-top:14px"><details data-d="calcul" ${S.open.calcul?'open':''}><summary><h3>Comment elle est calculée</h3></summary><div class="in"><p>Le barème est mon choix, pas une norme. Il sert à te comparer à toi-même.</p><ul><li><strong>Usage réel, 60 points.</strong> Ta première mesure vaut la moitié des points. Zéro reprise et zéro demande floue donneraient 60. Le double de ta première mesure donnerait 0.</li><li><strong>Pratique, 40 points.</strong> 10 leçons, 20 cartes retenues et 5 corrections donnent le maximum. Une carte compte quand tu l’as retrouvée deux fois de suite, à des jours différents. Les corrections sont déclarées par toi.</li><li><strong>Ce qui ne compte pas.</strong> Lire des articles ou ouvrir l’appli ne rapporte rien.</li></ul><p>L’usage réel ne bouge qu’après une nouvelle lecture de tes conversations. Sur ${s.m.messages} messages, un écart de quelques reprises peut venir du hasard.</p></div></details></div>`}
  $('v-aujourdhui').innerHTML=h}
 
 const util=(c,id)=>{const u=P(c,id).useful;return`<button data-k="u1${c}${esc(id)}" data-do="useful" data-c="${c}" data-id="${esc(id)}" data-v="1" aria-pressed="${u===1}">Utile</button><button data-k="u0${c}${esc(id)}" data-do="useful" data-c="${c}" data-id="${esc(id)}" data-v="-1" aria-pressed="${u===-1}">Pas utile</button>`};
@@ -67,7 +101,7 @@ function vLearn(){
  if(c.length){const k=c[0];h+=`<h2 id="rev" tabindex="-1">Révision, ${c.length} à revoir</h2><div class="panel card"><div><p class="q">${esc(k.q)}</p>${S.flip?`<div class="a" id="rep" tabindex="-1">${fmt(k.a)}</div>`:''}</div><div class="row">${S.flip?`<button data-k="no" data-do="card" data-id="${esc(k.id)}" data-v="0">À revoir</button><button class="main" data-k="yes" data-do="card" data-id="${esc(k.id)}" data-v="1">Je savais</button>`:`<button class="main" data-k="flip" data-do="flip">Voir la réponse</button>`}</div></div>`}
  else if(D.cards.length){const nx=D.progress.filter(p=>p.due).map(p=>p.due).sort()[0];h+=`<p>${nx?`Aucune carte à revoir. Prochaine révision le ${day(nx)}.`:'Les cartes de révision apparaissent après ta première leçon terminée.'}</p>`}
  if(!L.length)h+=wait('Aucune leçon pour l’instant','Le parcours de formation est en préparation. Il apparaîtra ici sans rien faire.');
- else{h+=`<p class="soft">${n} leçon${n>1?'s':''} terminée${n>1?'s':''} sur ${L.length}</p>`;[...new Set(L.map(l=>l.module||'Parcours'))].forEach(m=>{h+=`<h2>${esc(m)}</h2><div class="list">`+L.filter(l=>(l.module||'Parcours')===m).map(l=>fold('lessons',l,[min(l.minutes),P('lessons',l.id).done?'terminée':''].filter(Boolean).join(' · '),(l.why?`<p><strong>${esc(l.why)}</strong></p>`:'')+fmt(l.body)+(l.exercise?`<div class="ex"><strong>À essayer</strong>${fmt(l.exercise)}${l.prompt?`<button data-k="x${esc(l.id)}" data-do="copy" data-t="${esc(l.prompt)}">Copier le prompt</button>`:''}</div>`:'')+`<div class="row">${doneBtn('lessons',l.id,'J’ai terminé','Rouvrir')}${link(l.url,'Source'+(l.source?' : '+esc(l.source):''))}${util('lessons',l.id)}</div>`)).join('')+'</div>'})}}
+ else{h+=`<p class="soft">${n} leçon${n>1?'s':''} terminée${n>1?'s':''} sur ${L.length}</p>`;[...new Set(L.map(l=>l.module||'Parcours'))].forEach(m=>{const lm=L.filter(l=>(l.module||'Parcours')===m),fm=lm.filter(l=>P('lessons',l.id).done).length;h+=`<h2 class="mod">${esc(m)}<span class="soft">${fm} / ${lm.length}</span></h2><i class="jauge"><i style="width:${fm/lm.length*100}%"></i></i><div class="list">`+L.filter(l=>(l.module||'Parcours')===m).map(l=>fold('lessons',l,[min(l.minutes),P('lessons',l.id).done?'terminée':''].filter(Boolean).join(' · '),(l.why?`<p><strong>${esc(l.why)}</strong></p>`:'')+fmt(l.body)+(l.exercise?`<div class="ex"><strong>À essayer</strong>${fmt(l.exercise)}${l.prompt?`<button data-k="x${esc(l.id)}" data-do="copy" data-t="${esc(l.prompt)}">Copier le prompt</button>`:''}</div>`:'')+`<div class="row">${doneBtn('lessons',l.id,'J’ai terminé','Rouvrir')}${link(l.url,'Source'+(l.source?' : '+esc(l.source):''))}${util('lessons',l.id)}</div>`)).join('')+'</div>'})}}
  $('v-apprendre').innerHTML=h}
 
 const FIL=[['todo','À lire'],['news','News'],['reference','Références'],['done','Lus']];
@@ -75,7 +109,7 @@ function vRead(){
  const A=articles(),is=(a,f)=>{const d=!!P('articles',a.id).done;return f==='done'?d:f==='todo'?!d:a.kind===f},L=A.filter(a=>is(a,S.filter));let h='<h1>Lire</h1>';
  if(!S.ready)h+=`<p class="soft">${load}</p>`;
  else if(!A.length)h+=wait('Aucune lecture pour l’instant','Les articles de référence et les news arrivent. Chacun aura un résumé, sa source et la raison de le lire.');
- else h+=`<div class="row fil">${FIL.map(([k,l])=>`<button data-k="f${k}" data-do="filter" data-v="${k}" aria-pressed="${S.filter===k}">${l} ${A.filter(a=>is(a,k)).length}</button>`).join('')}</div>`+(L.length?`<div class="list">${L.map(a=>fold('articles',a,[a.kind==='news'?'News':'Référence',esc(a.source),day(a.date),min(a.minutes)].filter(Boolean).join(' · '),fmt(a.summary)+(a.why?`<p><strong>Pourquoi le lire.</strong> ${inl(a.why)}</p>`:'')+`<div class="row">${link(a.url,'Lire l’article')}${doneBtn('articles',a.id,'Marquer lu','Remettre à lire')}${util('articles',a.id)}</div>`)).join('')}</div>`:wait('Rien dans cette liste','Change de filtre pour voir les autres lectures.'));
+ else h+=`<div class="row fil">${FIL.map(([k,l])=>`<button data-k="f${k}" data-do="filter" data-v="${k}" aria-pressed="${S.filter===k}">${l} ${A.filter(a=>is(a,k)).length}</button>`).join('')}</div>`+(L.length&&S.filter!=='done'?`<section class="une"><p class="small">${[L[0].kind==='news'?'News':'Référence',esc(L[0].source),day(L[0].date)].filter(Boolean).join(' · ')}</p><h2>${esc(L[0].title)}</h2>${fmt(L[0].summary)}<div class="row">${link(L[0].url,'Lire l’article')}${doneBtn('articles',L[0].id,'Marquer lu','Remettre à lire')}</div></section>`:'')+(L.length?`<div class="list">${(S.filter!=='done'?L.slice(1):L).map(a=>fold('articles',a,[a.kind==='news'?'News':'Référence',esc(a.source),day(a.date),min(a.minutes)].filter(Boolean).join(' · '),fmt(a.summary)+(a.why?`<p><strong>Pourquoi le lire.</strong> ${inl(a.why)}</p>`:'')+`<div class="row">${link(a.url,'Lire l’article')}${doneBtn('articles',a.id,'Marquer lu','Remettre à lire')}${util('articles',a.id)}</div>`)).join('')}</div>`:wait('Rien dans cette liste','Change de filtre pour voir les autres lectures.'));
  $('v-lire').innerHTML=h}
 
 const CRIT={controle:'Pas de contrôle de fin',qualite:'Mots de qualité flous',objet:'Objet non nommé',reference:'Référence ou liste absente',acces:'Accès à vérifier',sujets:'Sujets sans rapport',limite:'Boucle sans limite'};
@@ -99,7 +133,7 @@ function vClaude(){
  h+=!S.ready?`<p class="soft">${load}</p>`:D.findings.length?`<div class="list">${[...D.findings].sort((a,b)=>(a.priority??9)-(b.priority??9)).map(f=>fold('findings',f,(P('findings',f.id).done?'Corrigé':({1:'À corriger en premier',2:'Important',3:'Bonus'}[f.priority]||'')),[['Constat',f.evidence],['Effet',f.impact],['Correction',f.fix]].filter(x=>x[1]).map(x=>`<p><strong>${x[0]}.</strong> ${inl(x[1])}</p>`).join('')+(f.prompt?`<pre>${esc(f.prompt)}</pre>`:'')+`<div class="row">${doneBtn('findings',f.id,'C’est corrigé','Rouvrir')}${f.prompt?`<button data-k="c${esc(f.id)}" data-do="copy" data-t="${esc(f.prompt)}">Copier</button>`:''}${util('findings',f.id)}</div>`)).join('')}</div>`:wait('Diagnostic en cours','Les constats mesurés sur ton usage réel s’afficheront ici, du plus important au moins important.');
  h+='<h2>Tes skills</h2>';
  h+=!S.ready?'':D.skills.length?`<div class="list">${[...D.skills].sort((a,b)=>Object.keys(ST).indexOf(a.state)-Object.keys(ST).indexOf(b.state)||by('name')(a,b)).map(s=>fold('skills',s,ST[s.state]||'',fmt(s.what)+(s.change?`<p><strong>Changement.</strong> ${inl(s.change)}</p>`:'')+(s.prompt?`<pre>${esc(s.prompt)}</pre>`:'')+`<div class="row">${s.prompt?`<button data-k="s${esc(s.id)}" data-do="copy" data-t="${esc(s.prompt)}">Copier</button>`:''}${link(s.url,'Ouvrir')}${util('skills',s.id)}</div>`)).join('')}</div>`:wait('Audit des skills en cours','Chaque skill apparaîtra avec son état et le changement conseillé.');
- $('v-claude2').innerHTML=h}
+ $('v-claude2').innerHTML=h.replace('<h2>Diagnostic de','<h2 id="diagnostic" tabindex="-1">Diagnostic de').replace('<h2>Tes skills','<h2 id="skills" tabindex="-1">Tes skills')}
 function vDiag(){const r=S.diag;
  $('diag').innerHTML=!r?'':`<div class="panel" style="margin-top:14px"><h3>${r.length?`${r.length} point${r.length>1?'s':''} à vérifier`:'Rien à signaler'}</h3>${r.length?`<ul style="margin-top:12px">${r.map(d=>`<li><strong>${CRIT[d]}.</strong> ${CONSEIL[d]}</li>`).join('')}</ul>`:'<p style="margin-top:8px">Les règles simples ne trouvent pas de défaut. Claude peut encore en voir.</p>'}</div>`}
 
@@ -115,9 +149,9 @@ function vLoop(){
  if(dec.length)h+=`<h2>${ok} proposition${ok>1?'s':''} acceptée${ok>1?'s':''} sur ${dec.length}</h2><p class="soft">Sous la moitié, la boucle te coûte plus qu’elle ne rapporte : elle se limite à une seule proposition par cycle.</p><div class="list">${dec.map(x=>{const c=P('proposals',x.id);return`<div class="task" style="grid-template-columns:28px minmax(0,1fr) auto">${tick(c.choice==='oui')}<span><h3>${esc(x.title)}</h3><span class="meta">${c.choice==='oui'?(x.applied?'Appliquée':'Acceptée, à appliquer'):'Refusée'+(c.reason?' : '+esc(c.reason):'')}${x.result?' · '+esc(x.result):''}</span></span>${c.choice==='non'&&!c.reason?`<span class="row" style="grid-column:1/-1;order:9">${['pas utile','trop compliqué','déjà fait'].map(m=>`<button data-k="w${m}${esc(x.id)}" data-do="reason" data-id="${esc(x.id)}" data-v="${m}">${m}</button>`).join('')}</span>`:''}${x.applied?'':`<button data-k="r${esc(x.id)}" data-do="choice" data-id="${esc(x.id)}" data-v="">Changer</button>`}</div>`}).join('')}</div>`;
  $('v-boucle1').innerHTML=h;
  h=D.notes.length?`<div class="list" style="margin-top:14px">${[...D.notes].sort(by('at',-1)).map(n=>`<div class="task" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(n.text)}<span class="meta">${day(n.at)}${lu(n)?' · traitée':''}</span></span>${lu(n)?'':`<button data-k="z${esc(n.id)}" data-do="delnote" data-id="${esc(n.id)}">Retirer</button>`}</div>`).join('')}</div>`:'';
- h+=`<div class="two"><div><h2>Qui fait quoi</h2><div class="list">${RING.map((r,i)=>`<div style="padding:14px 18px"><h3>${r[0]} <span class="soft" style="font-weight:400">${r[1]}</span></h3><p class="small" style="margin:4px 0 0">${RD[i]}</p></div>`).join('')}</div></div><div><h2>Ses limites</h2><div class="panel"><ul style="margin:0"><li>3 propositions au plus par cycle.</li><li>4 lancements d’agents au plus, puis arrêt.</li><li>Sans nouvel avis de ta part, elle ajoute les nouveautés de la veille et s’arrête.</li><li>Elle n’envoie, ne publie et ne supprime rien.</li><li>Un passage par jour vers 7 h 30 : Claude lit tes actes et dépose les nouveautés.</li></ul></div><p style="margin-top:14px"><button data-k="run" data-do="copy" data-t="Lance un cycle de la boucle d’amélioration de mon atelier IA.">Copier « Lance un cycle »</button></p><p class="small soft">À coller dans le fil du projet.</p></div></div>`;
+ h+=`<div class="list" style="margin-top:28px"><details data-d="roles" ${S.open.roles?'open':''}><summary><h3>Comment elle travaille, et ses limites</h3></summary><div class="in"><div class="two"><div><h2>Qui fait quoi</h2><div class="list">${RING.map((r,i)=>`<div style="padding:14px 18px"><h3>${r[0]} <span class="soft" style="font-weight:400">${r[1]}</span></h3><p class="small" style="margin:4px 0 0">${RD[i]}</p></div>`).join('')}</div></div><div><h2>Ses limites</h2><div class="panel"><ul style="margin:0"><li>3 propositions au plus par cycle.</li><li>4 lancements d’agents au plus, puis arrêt.</li><li>Sans nouvel avis de ta part, elle ajoute les nouveautés de la veille et s’arrête.</li><li>Elle n’envoie, ne publie et ne supprime rien.</li><li>Un passage par jour vers 7 h 30 : Claude lit tes actes et dépose les nouveautés.</li></ul></div><p style="margin-top:14px"><button data-k="run" data-do="copy" data-t="Lance un cycle de la boucle d’amélioration de mon atelier IA.">Copier « Lance un cycle »</button></p><p class="small soft">À coller dans le fil du projet.</p></div></div></div></details></div>`;
  h+=`<h2>Historique des cycles</h2>`+(C.length?`<div class="list">${C.map(c=>fold('cycles',{...c,title:c.title||'Cycle '+c.n},'Cycle '+esc(c.n)+' · '+day(c.date),fmt(c.summary))).join('')}</div>`:wait('Aucun cycle pour l’instant','Chaque passage laissera ici ce qu’il a lu, proposé et rejeté.'));
- h+=`<h2>Pourquoi elle est conçue ainsi</h2><div class="list">${WHY.map(w=>`<div style="padding:16px 18px"><h3>${w[0]}</h3><p style="margin:6px 0 4px">${w[1]}</p><a class="small" href="${w[2]}" target="_blank" rel="noopener">${w[3]}</a></div>`).join('')}</div>`;
+ h+=`<div class="list" style="margin-top:28px"><details data-d="pourquoi" ${S.open.pourquoi?'open':''}><summary><h3>Pourquoi elle est conçue ainsi</h3></summary>${WHY.map(w=>`<div style="padding:16px 18px"><h3>${w[0]}</h3><p style="margin:6px 0 4px">${w[1]}</p><a class="small" href="${w[2]}" target="_blank" rel="noopener">${w[3]}</a></div>`).join('')}</details></div>`;
  $('v-boucle2').innerHTML=h}
 const WHY=[
 ['La boucle ne se note pas elle-même','Dans un test pilote de 54 cycles, l’agent annonçait toujours un progrès, alors que 56 % des cycles n’en apportaient aucun de mesurable. Seuls tes avis et des mesures extérieures comptent donc ici. Petit échantillon, à lire comme une alerte.','https://arxiv.org/pdf/2607.25152','Étude sur l’auto-évaluation des boucles d’agents, 2026'],
@@ -131,7 +165,7 @@ const V=['aujourdhui','apprendre','lire','claude','boucle'];
 const view=()=>V.includes(location.hash.slice(1))?location.hash.slice(1):V[0];
 function render(){S.day=today();const A=document.activeElement,f=A?.dataset?.k,g=A?.id||A?.parentElement?.id;$('jour').textContent=new Date().toLocaleDateString('fr-FR',innerWidth<520?{weekday:'short',day:'numeric',month:'short'}:{weekday:'long',day:'numeric',month:'long'});
  vToday();vLearn();vRead();vClaude();vLoop();if(A?.isConnected)return;const e=f?document.querySelector(`[data-k="${CSS.escape(f)}"]`):g?$(g):0;(e?.tagName==='DETAILS'?e.firstElementChild:e||0).focus?.({preventScroll:true})}
-function route(top){const v=view();fresh();if(/^articles-/.test(S.jump||'')&&S.filter!=='todo'){S.filter='todo';render()}V.forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(top)scrollTo(0,0);if(S.jump){const e=$('d-'+S.jump);S.jump='';if(e){e.open=true;S.open[e.dataset.d]=true;e.scrollIntoView({block:'start'})}}}
+function route(top){const v=view();fresh();if(/^articles-/.test(S.jump||'')&&S.filter!=='todo'){S.filter='todo';render()}V.forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(top)scrollTo(0,0);if(S.jump){const e=$('d-'+S.jump);if(!e&&/^articles-/.test(S.jump))document.querySelector('.une')?.scrollIntoView({block:'center'});S.jump='';if(e){e.open=true;S.open[e.dataset.d]=true;e.scrollIntoView({block:'start'})}}}
 addEventListener('hashchange',()=>route(1));
 const fresh=()=>{if(S.day!==today())render()};document.addEventListener('visibilitychange',()=>document.hidden||fresh());addEventListener('focus',fresh);
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.d;if(k)S.open[k]=e.target.open},true);
@@ -160,6 +194,7 @@ document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if
  flip(){S.flip=1;render();$('rep')?.focus({preventScroll:true})},
  card(){const p=P('cards',id),n=+v?Math.min((p.box??-1)+1,5):0;S.flip=0;mark('cards',id,{box:n,due:plus(+v?STEP[n]:1),seen:(p.seen||0)+1,miss:(p.miss||0)+(+v?0:1)},'cards');(document.querySelector('[data-k=flip]')||document.querySelector('#v-apprendre h1')).focus({preventScroll:true})},
  filter(){S.filter=v;render()},
+ aller(){const e=$(v);e.scrollIntoView({block:'start'});e.focus({preventScroll:true})},
  done(){const d=!P(c,id).done;if(d)S.open[c+'-'+id]=false;
   if(!d){const x=D.days.find(x=>x.id===today());if(x?.kinds?.[c]&&!D[c].some(i=>i.id!==id&&P(c,i.id).doneOn===today()))save('days',today(),{kinds:{...x.kinds,[c]:false}})}
   mark(c,id,{done:d,doneOn:d?today():''},d?c:'');if(!db)return;const n=c==='lessons'&&d?due().length:0,e=$(n?'rev':'d-'+c+'-'+id);
@@ -184,6 +219,7 @@ function etat(){const e=db.etat(),lier=!e.relie||recle;document.body.classList.t
  $('sync').dataset.e=e.erreur?'erreur':e.attente||e.encours?'attente':'ok';$('etat').textContent=e.encours?'Synchro…':e.erreur?'À voir':e.attente?'En attente':'À jour';
  const p=D.content.find(x=>x.id==='passage');
  $('dlg-c').innerHTML=(e.erreur?`<p><strong>${esc(err(e.erreur))}</strong></p>`:'')+`<p>Dernière synchro : ${heure(e.derniere)}.${e.attente?' Des actions attendent d’être envoyées.':''}</p><p>Dernier passage de Claude : ${heure(p?.at)}.${p?.resume?' '+esc(p.resume):''}</p>`;
+ if(!lier&&!e.encours&&!e.erreur)releve();
  note(!lier&&e.erreur&&e.erreur.status?err(e.erreur)+(cleKO(e.erreur)?' Ouvre « À voir » en haut, puis « Changer la clé ». Tes actions sont gardées.':''):'')}
 db.onEtat(etat);
 $('depot').textContent=db.depot;$('creer').href='https://github.com/settings/personal-access-tokens/new?name=Mon%20atelier%20IA&target_name='+encodeURIComponent(db.depot.split('/')[0])+'&expires_in=366&contents=write';
