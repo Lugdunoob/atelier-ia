@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';font-src 'self';img-src 'self' data:;connect-src 'self' https://api.github.com;manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#171513" media="(prefers-color-scheme:dark)">
+<title>Mon atelier IA</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><b>Mon atelier IA</b><span class="row" style="align-items:center;flex-wrap:nowrap"><span class="soft small" id="jour"></span><button id="sync" aria-haspopup="dialog"><i></i><span id="etat">Synchro</span></button></span></header>
+<nav aria-label="Sections">
+<a href="#aujourdhui"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.500V22M2 12h2.500M19.5 12H22M5 5l1.7 1.700M17.3 17.3 19 19M5 19l1.7-1.700M17.3 6.7 19 5"/></svg>Aujourd’hui</a>
+<a href="#apprendre"><svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.500V17c3.5 2.7 8.5 2.7 12 0v-5.5"/></svg>Apprendre</a>
+<a href="#lire"><svg viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/></svg>Lire</a>
+<a href="#claude"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 10.500h3l1.5-2 1.5 4 1-2h1.5"/></svg>Claude</a>
+<a href="#boucle"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.5 4.600M4 12A8 8 0 0 1 18.5 7.4"/><path d="M18.8 3v4.600h-4.600M5.2 21v-4.600h4.6"/></svg>Boucle</a>
+</nav>
+<main>
+<div id="note" role="status" hidden></div>
+<section id="v-cle" hidden>
+ <h1 tabindex="-1">Relier l’appli à tes données</h1>
+ <p>Une seule fois par appareil. La clé n’ouvre que ton dépôt de données et reste sur cet appareil.</p>
+ <form class="panel" id="lien">
+  <ol><li><a id="creer" target="_blank" rel="noopener">Créer la clé sur GitHub</a></li>
+  <li>Sous « Repository access », choisis « Only select repositories », puis <strong id="depot"></strong>.</li>
+  <li>Appuie sur « Generate token », copie la clé et colle-la ici.</li></ol>
+  <label for="cle">Ta clé</label><input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-describedby="cle-err">
+  <p id="cle-err" role="alert" style="margin:10px 0 0;color:var(--mark)"></p>
+  <div class="row" style="margin-top:12px"><button class="main" id="relier">Relier</button><button type="button" id="annuler" hidden>Annuler</button></div>
+ </form>
+</section>
+<section id="v-aujourdhui"></section>
+<section id="v-apprendre" hidden></section>
+<section id="v-lire" hidden></section>
+<section id="v-claude" hidden>
+ <h1>Mieux utiliser Claude</h1>
+ <h2>Docteur de prompt</h2>
+ <form class="panel" id="doc">
+  <label for="prompt">Colle un prompt avant de l’envoyer</label>
+  <textarea id="prompt" maxlength="8000" placeholder="Exemple : fais-moi un plan de contenu pour le mois prochain"></textarea>
+  <p class="small soft" style="margin:8px 0 14px">L’examen se fait sur ton appareil, avec des règles simples. Seuls les défauts repérés sont enregistrés, jamais le texte.</p>
+  <div class="row"><button class="main" id="go">Examiner</button><button type="button" id="alt">Faire réécrire par Claude</button></div>
+ </form>
+ <div id="diag" aria-live="polite"></div>
+ <div id="v-claude2"></div>
+</section>
+<section id="v-boucle" hidden><div id="v-boucle1"></div>
+ <h2>Dire ce qui ne va pas</h2>
+ <form class="panel" id="fb"><label for="mot">Une remarque pour le prochain cycle</label>
+ <textarea id="mot" maxlength="1500" style="min-height:92px" placeholder="Exemple : les leçons sont trop longues"></textarea>
+ <div class="row" style="margin-top:12px"><button class="main">Enregistrer</button></div></form>
+ <div id="v-boucle2"></div>
+</section>
+</main><div id="toast" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"><h2 id="dlg-t">Synchronisation</h2><div id="dlg-c"></div>
+<div class="row"><button class="main" id="maj">Synchroniser</button><button id="fermer">Fermer</button><button id="changer">Changer la clé</button><button id="oublier">Délier cet appareil</button></div></dialog>
+<script src="donnees.js"></script><script src="app.js"></script></body></html>
