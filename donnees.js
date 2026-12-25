@@ -3,7 +3,7 @@
 const Donnees=(()=>{
 const h=location.hostname,proprio=/\.github\.io$/.test(h)?h.split('.')[0]:'test';
 const depot=proprio+'/atelier-ia-donnees',API='https://api.github.com/repos/'+depot+'/contents/';
-const COLS=['progress','days','checkups','notes','scores'];
+const COLS=['progress','days','checkups','notes','scores','liens'];
 const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem('atelier-'+k))??d}catch{return d}};
 const ecrire=(k,v)=>{try{localStorage.setItem('atelier-'+k,JSON.stringify(v));return true}catch{return false}};
 let U=lire('etat',{}),C=lire('contenu',{}),cle=lire('cle',''),attente=lire('attente',0),derniere=lire('synchro','');
@@ -57,5 +57,5 @@ return{depot,sync,
  async relier(k){const ancienne=cle,avant=erreur;if(encours)await encours;cle=k;ecrire('attente',attente=lire('attente',0)+1);
   if(await sync()||erreur?.status==='illisible'){ecrire('cle',cle);suivre();return}
   const e=erreur;cle=ancienne;erreur=ancienne?avant:null;suivre();throw e},
- delier(){serie++;encours=null;clearTimeout(timer);for(const k of['etat','contenu','cle','attente','synchro'])localStorage.removeItem('atelier-'+k);U={};C={};cle='';attente=0;derniere='';erreur=null;tout();suivre()}}
+ delier(){serie++;encours=null;clearTimeout(timer);for(const k of['etat','contenu','cle','attente','synchro','seance'])localStorage.removeItem('atelier-'+k);U={};C={};cle='';attente=0;derniere='';erreur=null;tout();suivre()}}
 })();

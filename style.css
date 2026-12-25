@@ -77,3 +77,11 @@ html{scroll-padding-top:84px}
 @media(min-width:860px){.tete{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}.sem{grid-template-columns:1fr 420px;align-items:center}.gros{font-size:112px}.two{gap:14px}.courbe text{font-size:13px}.courbe .li{stroke-width:2.5}.courbe circle{r:5px}.courbe{max-height:260px}}
 .hero h2,.une h2{hyphens:manual}
 @media(max-width:859px){.two>*+*{margin-top:14px}}
+.plein header,.plein nav{display:none}.plein{padding-bottom:0}
+#v-seance{min-height:100dvh;display:flex;flex-direction:column;max-width:640px;margin:auto}#v-seance[hidden]{display:none}
+.haut{display:flex;align-items:center;gap:12px;padding:12px 0}.haut .jauge{flex:1}.haut button{border:0;padding:10px 4px;font-size:15px}
+.ecran{flex:1;padding:12px 0 24px;align-content:center}.ecran h1{margin-top:6px;font-size:clamp(29px,8vw,42px)}.ecran h1.q{font-size:clamp(25px,7vw,34px);line-height:1.18}.ecran [tabindex]:focus{outline:0}.grand{font-size:19px;line-height:1.55}.grand li{margin-bottom:8px}
+.rep{background:var(--panel);border-radius:8px;padding:18px;font-size:19px}.rep p:last-child{margin:0}
+.pied{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(16px + env(safe-area-inset-bottom,0px))}.pied button{flex:1 1 40%;min-height:54px}
+.suivi{margin-top:14px;border:2px solid var(--brick)}.suivi h2{margin:0 0 6px;font-size:20px}.une .row button{padding-inline:14px}
+#cherche{background:var(--panel)}
