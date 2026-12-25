@@ -1,6 +1,6 @@
 // Coquille de l'appli, servie d'un seul bloc depuis le cache : jamais deux versions mélangées.
 // NOM est rempli par publier.py (empreinte des fichiers). Les données ne passent jamais par ce cache.
-const NOM='atelier-b598cddde05f',F=['./','style.css','app.js','donnees.js','police.woff2','manifest.webmanifest','icone-192.png','icone-512.png'];
+const NOM='atelier-9a4af97dcc5d',F=['./','style.css','app.js','donnees.js','police.woff2','manifest.webmanifest','icone-192.png','icone-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(NOM).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data==='prendre')self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('atelier-')&&n!==NOM).map(n=>caches.delete(n))))));
